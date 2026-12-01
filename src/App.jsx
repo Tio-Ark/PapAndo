@@ -1,5 +1,26 @@
 import React,{useMemo,useState} from 'react';
-import {Home,Compass,MessageCircle, Trophy,Store,UserRound,Settings,Sun,Moon,Search,Heart,Star,MapPin,Clock,Plus,ChevronRight,Utensils,ShieldCheck,Package,Users,Flag,BarChart3,LogOut,Menu,X,Send,Camera,CheckCircle2,Filter, Bell,MoreHorizontal} from 'lucide-react';
+import {Home,Compass,MessageCircle, Trophy,Store,UserRound,Settings,Sun,Moon,Search,Heart,Star,MapPin,Clock,Plus,ChevronRight,Utensils,ShieldCheck,Package,Users,Flag,BarChart3,LogOut,Menu,X,Send,Camera,CheckCircle2,Filter, Bell,MoreHorizontal,LogIn} from 'lucide-react';
+import { useAuth } from './contexts/AuthContext.jsx';
+import AuthScreen from './components/AuthScreen.jsx';
+
+// Mapeia o valor do banco ('customer' | 'owner' | 'admin') para o rotulo em portugues
+const roleLabels = { customer: 'Cliente', owner: 'Proprietario', admin: 'Administrador' };
+function displayRole(profile, fallback){
+  if(profile && profile.role) return roleLabels[profile.role] || 'Cliente';
+  return fallback || 'Cliente';
+}
+function displayName(profile, fallback){
+  return (profile && profile.full_name) ? profile.full_name : (fallback || 'Marina Silva');
+}
+function displayHandle(profile, fallback){
+  if(profile && profile.username) return '@' + profile.username;
+  return fallback || '@marina.silva';
+}
+function displayInitial(profile, fallback){
+  const source = (profile && (profile.full_name || profile.username)) || '';
+  const letters = source.split(/\s+/).filter(Boolean).map(s => s[0]).join('').toUpperCase().slice(0,2);
+  return letters || (fallback || 'MS');
+}
 
 const initialPlaces=[
 {id:1,name:'Brasa & Pão',category:'Hamburgueria',city:'Belo Horizonte',rating:4.8,reviews:128,price:'R$ 25–45',distance:'1,2 km',image:'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900',desc:'Hambúrguer artesanal na brasa, ingredientes frescos e muito sabor.',verified:true},
@@ -19,7 +40,12 @@ const feed=[
 ];
 const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function App(){
- const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState('');
+ const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState(''),[authModal,setAuthModal]=useState(false);
+ const { user, profile, signOut } = useAuth();
+ const currentRole = displayRole(profile, role);
+ const currentName = displayName(profile);
+ const currentHandle = displayHandle(profile);
+ const currentInitial = displayInitial(profile);
  const nav=[['Início',Home],['Explorar',Compass],['Mensagens',MessageCircle],['Rankings',Trophy]];
  const filtered=useMemo(()=>places.filter(p=>(p.name.toLowerCase().includes(query.toLowerCase())||p.category.toLowerCase().includes(query.toLowerCase()))&&(category==='Todas'||p.category===category)),[places,query,category]);
  const toast=t=>{setNotice(t);setTimeout(()=>setNotice(''),2600)};
@@ -32,10 +58,10 @@ export default function App(){
  return <div className={dark?'app dark':'app'}>
  <aside className={'sidebar '+(mobile?'show':'')}><div className="brand" onClick={()=>go('Início')}><div className="brandmark">P<span>&</span></div><div><b>Pap&ando</b><small>sabores que conectam</small></div><button className="mobile-close" onClick={()=>setMobile(false)}><X/></button></div>
  <div className="side-label">MENU PRINCIPAL</div>{sideLinks.map(([n,I])=><button key={n} className={'nav-item '+(page===n?'active':'')} onClick={()=>go(n)}><I size={18}/><span>{n}</span>{n==='Mensagens'&&<em>2</em>}</button>)}
- <div className="side-bottom"><div className="demo-pill"><span className="pulse"></span> Modo demonstração</div><div className="mini-user"><div className="avatar">MS</div><div><b>Marina Silva</b><small>Conta demonstrativa</small></div><MoreHorizontal size={18}/></div></div></aside>
- <main className="main"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><div className="breadcrumb">Pap&ando <ChevronRight size={14}/><b>{page}</b></div><div className="top-actions"><div className="role-switch"><span>Visualizar como</span><select value={role} onChange={e=>setRole(e.target.value)}><option>Cliente</option><option>Proprietário</option><option>Administrador</option></select></div><button className="icon-btn" onClick={()=>setDark(!dark)} title="Alternar tema">{dark?<Sun size={19}/>:<Moon size={19}/>}</button><button className="icon-btn notification" onClick={()=>toast('Você está em dia!')}><Bell size={19}/><i/></button><div className="avatar">MS</div></div></header>
+ <div className="side-bottom"><div className="demo-pill"><span className="pulse"></span> {profile ? 'Conta conectada' : 'Modo demonstração'}</div><div className="mini-user"><div className="avatar">{currentInitial}</div><div><b>{currentName}</b><small>{profile ? currentHandle : 'Conta demonstrativa'}</small></div>{user ? <button className="icon-btn" title="Sair" onClick={async()=>{try{await signOut();toast('Voce saiu da conta.')}catch(e){toast('Nao foi possivel sair agora.')}}}><LogOut size={16}/></button> : <MoreHorizontal size={18}/>}</div></div></aside>
+ <main className="main"><header className="topbar"><button className="icon-btn mobile-menu" onClick={()=>setMobile(true)}><Menu/></button><div className="breadcrumb">Pap&ando <ChevronRight size={14}/><b>{page}</b></div><div className="top-actions"><div className="role-switch"><span>Visualizar como</span><select value={currentRole} onChange={e=>setRole(e.target.value)} disabled={!!profile} title={profile ? 'Seu papel real vem do banco: ' + currentRole : 'Selecao apenas visual para o modo demonstracao'}><option>Cliente</option><option>Proprietário</option><option>Administrador</option></select></div><button className="icon-btn" onClick={()=>setDark(!dark)} title="Alternar tema">{dark?<Sun size={19}/>:<Moon size={19}/>}</button><button className="icon-btn notification" onClick={()=>toast(profile?'Voce esta em dia!':'Voce esta em dia.')}>{profile && <span className="dot"></span>}<Bell size={19}/><i/></button>{user ? <button className="icon-btn" title={'Sair ('+currentName+')'} onClick={async()=>{try{await signOut();toast('Voce saiu da conta.')}catch(e){toast('Nao foi possivel sair agora.')}}}><LogOut size={17}/></button> : <button className="icon-btn" title="Entrar ou cadastrar" onClick={()=>setAuthModal(true)}><LogIn size={17}/></button>}<div className="avatar">{currentInitial}</div></div></header>
  <div className="content">
- {page==='Início'&&<><section className="welcome"><div><div className="eyebrow">SEGUNDA-FEIRA, 23 DE NOVEMBRO</div><h1>Bom apetite, Marina! <span>✦</span></h1><p>Descubra sabores incríveis perto de você.</p></div><button className="primary" onClick={()=>go('Explorar')}><Compass size={17}/> Explorar lugares</button></section>
+ {page==='Início'&&<><section className="welcome"><div><div className="eyebrow">SEGUNDA-FEIRA, 23 DE NOVEMBRO</div><h1>Bom apetite, {(currentName.split(' ')[0]) || 'visitante'}! <span>✦</span></h1><p>{profile?'Voce esta conectado como '+currentHandle+' ('+currentRole+').':'Descubra sabores incriveis perto de voce.'}</p></div>{user ? <button className="primary" onClick={()=>go('Explorar')}><Compass size={17}/> Explorar lugares</button> : <button className="primary" onClick={()=>setAuthModal(true)}><LogIn size={17}/> Entrar ou cadastrar</button>}</section>
  <section className="hero"><div className="hero-copy"><span className="hero-tag">COMUNIDADE GASTRONÔMICA</span><h2>Tem sabor novo<br/>na sua cidade.</h2><p>Encontre lugares especiais, veja o que a comunidade está falando e compartilhe suas descobertas.</p><button className="hero-btn" onClick={()=>go('Explorar')}>Descobrir agora <ChevronRight size={17}/></button></div><div className="hero-art"><img src="https://images.unsplash.com/photo-1550547660-d9450f859349?w=900" /></div><div className="hero-stamp">BOM<br/>DEMAIS!<span>✦</span></div></section>
  <section className="section-head"><div><div className="eyebrow">SELEÇÃO DA COMUNIDADE</div><h2>Lugares que valem a visita</h2></div><button className="text-link" onClick={()=>go('Explorar')}>Ver todos <ChevronRight size={16}/></button></section>
  <div className="place-grid">{places.map(p=><PlaceCard key={p.id} p={p} onClick={()=>openPlace(p)}/>)}</div>
@@ -57,6 +83,7 @@ export default function App(){
  :modal==='product'?<><div className="eyebrow">CARDÁPIO</div><h2>Novo produto</h2><label>Nome do produto<input value={newProduct.name} onChange={e=>setNewProduct({...newProduct,name:e.target.value})} placeholder="Ex.: Burger especial"/></label><label>Preço (R$)<input type="number" min="0" step=".01" value={newProduct.price} onChange={e=>setNewProduct({...newProduct,price:e.target.value})} placeholder="29.90"/></label><label>Estabelecimento<select value={newProduct.place} onChange={e=>setNewProduct({...newProduct,place:e.target.value})}>{places.map(p=><option value={p.id}>{p.name}</option>)}</select></label><label>Descrição<textarea value={newProduct.desc} onChange={e=>setNewProduct({...newProduct,desc:e.target.value})} placeholder="Descreva o produto..."/></label><button className="primary full" onClick={addProduct}>Adicionar produto</button></>
  :<><div className="eyebrow">COMUNIDADE</div><h2>Nova publicação</h2><textarea placeholder="O que você experimentou hoje?"/><button className="outline full" onClick={()=>toast('Upload de fotos requer Storage configurado.')}><Camera/> Adicionar fotografia</button><button className="primary full" onClick={()=>{setModal(null);toast('Publicação de demonstração criada.')}}>Publicar</button></>}
  </div></div>}
+ <AuthScreen open={!!authModal} onClose={()=>setAuthModal(false)} />
  </div>
 }
 function EyeIcon(p){return <BarChart3 {...p}/>}
