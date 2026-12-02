@@ -56,3 +56,144 @@ export async function createEstablishment(payload) {
     .single();
   return { data, error };
 }
+
+// =====================================================================
+// PRODUTOS
+// =====================================================================
+
+// Lista os produtos de um estabelecimento.
+// Visibilidade segue o RLS: clientes veem apenas produtos de
+// estabelecimentos aprovados; donos veem os proprios (de qualquer status).
+// Sem Supabase configurado, devolve source='demo'.
+export async function listProductsByEstablishment(establishmentId) {
+  if (!isSupabaseConfigured || !supabase || !establishmentId) {
+    return { source: 'demo', data: null, error: null };
+  }
+  const { data, error } = await supabase
+    .from('products')
+    .select(
+      'id, establishment_id, name, description, category,' +
+        ' price, promotional_price, stock, available, created_at'
+    )
+    .eq('establishment_id', establishmentId)
+    .order('created_at', { ascending: false });
+  return { source: 'supabase', data: data || [], error: error || null };
+}
+
+// Cria um produto. So funciona para usuarios que sejam donos do
+// estabelecimento (RLS 'owner manages products').
+export async function createProduct(payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  if (!payload || !payload.establishment_id) {
+    return { data: null, error: new Error('Estabelecimento obrigatorio.') };
+  }
+  if (
+    !payload.name ||
+    payload.name.trim() === '' ||
+    payload.price === '' ||
+    payload.price === null ||
+    payload.price === undefined
+  ) {
+    return { data: null, error: new Error('Nome e preco sao obrigatorios.') };
+  }
+  const { data, error } = await supabase
+    .from('products')
+    .insert({
+      establishment_id: payload.establishment_id,
+      name: payload.name.trim(),
+      description: (payload.description || '').trim() || null,
+      category: (payload.category || '').trim() || null,
+      price: Number(payload.price),
+      promotional_price:
+        payload.promotional_price !== '' &&
+        payload.promotional_price !== null &&
+        payload.promotional_price !== undefined
+          ? Number(payload.promotional_price)
+          : null,
+      stock:
+        payload.stock !== '' && payload.stock !== null && payload.stock !== undefined
+          ? Number(payload.stock)
+          : null,
+      available: payload.available !== false,
+    })
+    .select()
+    .single();
+  return { data, error };
+}
+
+// Atualiza um produto existente (so o dono do estabelecimento, via RLS).
+export async function updateProduct(id, payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  const update = {};
+  if (payload.name !== undefined) update.name = payload.name.trim();
+  if (payload.description !== undefined) {
+    update.description = (payload.description || '').trim() || null;
+  }
+  if (payload.category !== undefined) {
+    update.category = (payload.category || '').trim() || null;
+  }
+  if (payload.price !== undefined) update.price = Number(payload.price);
+  if (payload.promotional_price !== undefined) {
+    update.promotional_price =
+      payload.promotional_price !== '' &&
+      payload.promotional_price !== null &&
+      payload.promotional_price !== undefined
+        ? Number(payload.promotional_price)
+        : null;
+  }
+  if (payload.stock !== undefined) {
+    update.stock =
+      payload.stock !== '' && payload.stock !== null && payload.stock !== undefined
+        ? Number(payload.stock)
+        : null;
+  }
+  if (payload.available !== undefined) update.available = payload.available !== false;
+  const { data, error } = await supabase
+    .from('products')
+    .update(update)
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+// Exclui um produto. RLS garante que so o dono consegue.
+export async function deleteProduct(id) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  const { data, error } = await supabase
+    .from('products')
+    .delete()
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+// Lista os estabelecimentos onde o usuario autenticado e dono.
+// Usa a policy RLS 'owners see own establishments'.
+// Sem Supabase configurado, devolve array vazio.
+export async function listMyOwnedEstablishments() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: [], error: null };
+  }
+  const { data, error } = await supabase
+    .from('establishment_owners')
+    .select(
+      'establishment_id, establishments(id, name, legal_name, description,' +
+        ' cover_url, logo_url, phone, address, city, state, category,' +
+        ' status, opening_hours, created_at)'
+    );
+  if (error) return { data: [], error };
+  // data vem como [{ establishment_id, establishments: { ... } }, ...]
+  // Normalizamos para [{ ...estabelecimento }].
+  const establishments = (data || [])
+    .map((row) => row.establishments)
+    .filter(Boolean);
+  return { data: establishments, error: null };
+}

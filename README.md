@@ -52,7 +52,8 @@ PapAndando/
 │   │   └── AuthContext.jsx
 │   ├── components/
 │   │   ├── AuthScreen.jsx
-│   │   └── EstablishmentForm.jsx
+│   │   ├── EstablishmentForm.jsx
+│   │   └── ProductForm.jsx
 │   └── lib/
 │       ├── supabase.js   # Cliente Supabase
 │       └── data.js       # Helpers de leitura/escrita
@@ -100,9 +101,25 @@ configurado.
 - Cadastros entram com `status='pending'`; a aprovacao depende de um
   administrador.
 
+### Fase 3 - Produtos reais ✅
+- Acrescenta em `src/lib/data.js` os helpers `listProductsByEstablishment()`,
+  `createProduct()`, `updateProduct()`, `deleteProduct()` e
+  `listMyOwnedEstablishments()`.
+- Cria `src/components/ProductForm.jsx`: modal com nome, categoria,
+  preco, preco promocional, estoque, descricao e flag de disponibilidade.
+- `App.jsx` carrega produtos reais na pagina **Detalhes** quando o
+  estabelecimento selecionado vem do banco.
+- No **Painel do proprietario**, lista os estabelecimentos onde o
+  usuario autenticado e dono (via tabela `establishment_owners`) e
+  permite criar, editar e excluir produtos de cada um.
+- Operacoes de create/update/delete respeitam o RLS: so funcionam
+  para usuarios que ja estejam vinculados como dono do estabelecimento.
+- Mantem toda a UI demo intacta como fallback quando o Supabase nao
+  esta configurado ou o usuario ainda nao e dono de nenhum
+  estabelecimento aprovado.
+
 ## Proximas fases (planejamento)
 
-- **Fase 3 - Produtos reais:** CRUD em `products` filtrado por estabelecimento.
 - **Fase 4 - Avaliacoes reais:** insert em `reviews` + `review_criteria`;
   bloqueio de duplicatas via UNIQUE; calculo de media.
 - **Fase 5 - Feed real:** insert em `posts`, curtidas persistentes.
