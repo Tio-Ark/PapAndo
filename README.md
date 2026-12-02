@@ -1,49 +1,131 @@
 # Pap&ando
 
-Rede social gastronômica local — demonstração acadêmica em React + Vite.
+Plataforma de descoberta, avaliacao e interacao em torno de estabelecimentos
+locais (demonstracao academica em React + Vite, com integracao gradual ao
+Supabase).
 
-## Executar localmente
+A interface continua funcionando em **modo demonstracao** enquanto o Supabase
+nao e configurado, e passa a usar dados reais assim que voce preencher o
+`.env.local`.
+
+## Quick start
+
 1. Instale Node.js 20 ou superior.
-2. Extraia o projeto e execute `npm install`.
-3. Execute `npm run dev`.
-4. Abra o endereço local informado pelo Vite.
+2. Instale as dependencias:
+   ```bash
+   npm install
+   ```
+3. (Opcional) Crie um arquivo `.env.local` na raiz do projeto com:
+   ```
+   VITE_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
+   VITE_SUPABASE_ANON_KEY=eyJhbGciOiJI...
+   ```
+   Sem o `.env.local`, o app funciona em modo demonstracao.
+4. Rode o servidor de desenvolvimento:
+   ```bash
+   npm run dev
+   ```
+5. Abra `http://localhost:5173/` no navegador.
 
-## Build / Netlify
-- Build command: `npm run build`
-- Publish directory: `dist`
-- O `netlify.toml` contém o fallback SPA para as rotas do frontend.
+## Stack
 
-## O que funciona nesta demonstração
-- Navegação entre Início, Explorar, detalhes, Rankings, Mensagens, Perfil, Painel do proprietário, Administração e Configurações.
-- Pesquisa e filtros de estabelecimentos.
-- Visualização de produtos e preços ilustrativos.
-- Avaliação interativa com seis critérios e opção de anonimato (registro apenas local).
-- Inclusão local de produtos no painel do proprietário.
-- Alternância de tema claro/escuro.
-- Feed com curtidas locais.
-- Layout responsivo para desktop e celular.
-
-Os dados apresentados no frontend são fictícios e estão identificados como demonstração. Alterações feitas na interface não são persistidas em um servidor.
-
-## Integração Supabase
-1. Crie um projeto Supabase.
-2. Copie `.env.example` para `.env.local` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
-3. Revise e execute `database/schema.sql` no SQL Editor.
-4. Crie usuários exclusivamente pelo Supabase Auth e associe perfis por fluxo seguro.
-5. Revise as políticas RLS antes de habilitar dados reais. O schema inclui uma base inicial de tabelas e políticas, não uma auditoria de segurança final.
-6. Configure buckets privados para documentos e políticas de Storage. Nunca exponha documentos legais por URL pública.
-
-## Limitações conscientes
-- Login, recuperação de senha, upload real, chat em tempo real, moderação persistente, notificações e auditoria ainda dependem de backend/serviços configurados.
-- O seletor de perfil é apenas uma prévia de telas, não uma autenticação nem controle de autorização.
-- Não use dados pessoais reais na apresentação.
-- A aplicação não implementa checkout ou pagamentos.
+- React 18 + Vite
+- Lucide React (icones)
+- Supabase (Auth, Postgres, Storage) - integracao em progresso
+- CSS puro em `src/styles.css`
 
 ## Estrutura
-- `src/`: aplicação React e estilos.
-- `public/`: manifesto PWA e ícone.
-- `database/schema.sql`: estrutura PostgreSQL inicial.
-- `database/seed.sql`: registros de demonstração seguros (sem credenciais).
 
-## PWA
-O manifesto e o ícone estão configurados. Para uso offline completo, adicione estratégia de cache/service worker testada; esta entrega não declara suporte offline completo.
+```
+PapAndando/
+├── database/
+│   ├── schema.sql        # Estrutura PostgreSQL/Supabase
+│   └── seed.sql          # Dados de demonstracao
+├── public/
+│   ├── icon.svg
+│   └── manifest.json
+├── src/
+│   ├── App.jsx           # UI principal
+│   ├── main.jsx          # Bootstrap React + AuthProvider
+│   ├── styles.css        # Visual
+│   ├── contexts/
+│   │   └── AuthContext.jsx
+│   ├── components/
+│   │   ├── AuthScreen.jsx
+│   │   └── EstablishmentForm.jsx
+│   └── lib/
+│       ├── supabase.js   # Cliente Supabase
+│       └── data.js       # Helpers de leitura/escrita
+├── .env.example
+├── .gitignore
+├── netlify.toml
+├── index.html
+└── package.json
+```
+
+## Historico de fases
+
+Cada fase foi entregue como um commit separado no `master`. A interface
+continua funcionando em modo demonstracao enquanto o Supabase nao e
+configurado.
+
+### Fase 0 - Fundacao tecnica ✅
+- Instala `@supabase/supabase-js` como dependencia.
+- Cria `src/lib/supabase.js`: cliente unico lendo `import.meta.env`,
+  com fallback amigavel quando o `.env.local` nao existe.
+- Atualiza `.env.example` com instrucoes em portugues.
+- `.gitignore` impede `node_modules/`, `dist/`, `.env` e `.env.local`
+  de irem para o GitHub.
+
+### Fase 1 - Autenticacao real ✅
+- Cria `src/contexts/AuthContext.jsx` com sessao, perfil e funcoes
+  `signIn`, `signUp`, `signOut` e `resetPassword`.
+- Cria `src/components/AuthScreen.jsx`: modal com tres abas
+  (Entrar, Cadastro, Esqueci a senha).
+- Envolve o app com `<AuthProvider>` em `src/main.jsx`.
+- `App.jsx` mostra o usuario real quando ha sessao e mantem o modo
+  demo quando nao ha. Botoes Entrar/Sair substituem o seletor de papel.
+- Recupera senha via link por e-mail (Supabase Auth).
+
+### Fase 2 - Estabelecimentos reais ✅
+- Cria `src/lib/data.js` com helpers `listApprovedEstablishments()` e
+  `createEstablishment()`.
+- Cria `src/components/EstablishmentForm.jsx`: modal de cadastro de
+  negocio com nome, razao social, CNPJ, categoria, telefone, endereco,
+  cidade e UF.
+- `App.jsx` carrega os estabelecimentos reais (status='approved') do
+  Supabase quando configurado, com fallback automatico para o demo.
+- Banner "Quer cadastrar seu negocio?" aparece no Painel do proprietario
+  para usuarios autenticados.
+- Cadastros entram com `status='pending'`; a aprovacao depende de um
+  administrador.
+
+## Proximas fases (planejamento)
+
+- **Fase 3 - Produtos reais:** CRUD em `products` filtrado por estabelecimento.
+- **Fase 4 - Avaliacoes reais:** insert em `reviews` + `review_criteria`;
+  bloqueio de duplicatas via UNIQUE; calculo de media.
+- **Fase 5 - Feed real:** insert em `posts`, curtidas persistentes.
+- **Fase 6 - Mensagens:** Supabase Realtime para conversas e mensagens.
+- **Fase 7 - Administracao:** painel real de moderacao e auditoria.
+- **Fase 8 - Notificacoes:** eventos reais por usuario.
+- **Fase 9 - Storage:** upload de imagens (logo, capa de estabelecimento,
+  fotos de produto e de publicacao).
+- **Fase 10 - Polimento + deploy:** acessibilidade, otimizacao, deploy.
+
+## Limitacoes conscientes
+
+- Sem `.env.local`, dados sao ficticios (3 lugares, 4 produtos, 3 publicacoes).
+- CNPJ ainda nao tem mascara/validacao de formato no frontend; so ha
+  constraint de unicidade no banco.
+- Upload de imagens e placeholder; a implementacao real vem na Fase 9.
+- A vinculacao `establishment_owners` (dono <-> estabelecimento) e feita
+  por um administrador depois da aprovacao; o frontend ainda nao cria
+  essa ligacao automaticamente.
+- A chave `service_role` NUNCA deve aparecer no frontend ou no GitHub.
+
+## Build / Netlify
+
+- Build command: `npm run build`
+- Diretorio de publicacao: `dist`
+- O `netlify.toml` ja traz fallback SPA para rotas do frontend.
