@@ -3,8 +3,9 @@ import {Home,Compass,MessageCircle, Trophy,Store,UserRound,Settings,Sun,Moon,Sea
 import { useAuth } from './contexts/AuthContext.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
 import EstablishmentForm from './components/EstablishmentForm.jsx';
-import { listApprovedEstablishments, listProductsByEstablishment, listMyOwnedEstablishments, deleteProduct } from './lib/data.js';
+import { listApprovedEstablishments, listProductsByEstablishment, listMyOwnedEstablishments, deleteProduct, listReviewsByEstablishment, deleteReview, listCommentsByReview, createComment, deleteComment } from './lib/data.js';
 import ProductForm from './components/ProductForm.jsx';
+import ReviewForm from './components/ReviewForm.jsx';
 
 // Mapeia o valor do banco ('customer' | 'owner' | 'admin') para o rotulo em portugues
 const roleLabels = { customer: 'Cliente', owner: 'Proprietario', admin: 'Administrador' };
@@ -43,7 +44,7 @@ const feed=[
 ];
 const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function App(){
- const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState(''),[authModal,setAuthModal]=useState(false),[realPlaces,setRealPlaces]=useState([]),[estSource,setEstSource]=useState('demo'),[establishmentForm,setEstablishmentForm]=useState(false),[productsByEstablishment,setProductsByEstablishment]=useState({}),[myEstablishments,setMyEstablishments]=useState([]),[productForm,setProductForm]=useState({ open:false, initial:null, establishmentId:null });
+ const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState(''),[authModal,setAuthModal]=useState(false),[realPlaces,setRealPlaces]=useState([]),[estSource,setEstSource]=useState('demo'),[establishmentForm,setEstablishmentForm]=useState(false),[productsByEstablishment,setProductsByEstablishment]=useState({}),[myEstablishments,setMyEstablishments]=useState([]),[productForm,setProductForm]=useState({ open:false, initial:null, establishmentId:null }),[reviewsByEstablishment,setReviewsByEstablishment]=useState({}),[commentsByReview,setCommentsByReview]=useState({}),[reviewForm,setReviewForm]=useState({ open:false, target:null, initial:null }),[commentDrafts,setCommentDrafts]=useState({});
  const { user, profile, signOut, isSupabaseConfigured } = useAuth();
  const currentRole = displayRole(profile, role);
  const currentName = displayName(profile);
@@ -154,6 +155,31 @@ export default function App(){
    if(!establishmentId || typeof establishmentId === 'number') return;
    setProductsByEstablishment(prev => { const next = { ...prev }; delete next[establishmentId]; return next; });
  }
+
+ // Carrega avaliacoes reais do estabelecimento selecionado (UUID)
+ useEffect(()=>{
+   if(!selected || !isSupabaseConfigured) return;
+   if(typeof selected.id === 'number') return;
+   if(reviewsByEstablishment[selected.id]) return;
+   (async()=>{
+     const { data, error } = await listReviewsByEstablishment(selected.id);
+     if(error){ console.error('[Pap&ando] Falha ao buscar avaliacoes:', error); setReviewsByEstablishment(prev => ({ ...prev, [selected.id]: [] })); return; }
+     setReviewsByEstablishment(prev => ({ ...prev, [selected.id]: data || [] }));
+   })();
+ },[selected, isSupabaseConfigured, reviewsByEstablishment]);
+
+ function refreshReviews(establishmentId){
+   if(!establishmentId || typeof establishmentId === 'number') return;
+   setReviewsByEstablishment(prev => { const next = { ...prev }; delete next[establishmentId]; return next; });
+ }
+
+ // Media global de uma avaliacao (media aritmetica simples dos criterios)
+ function reviewAverage(rev){
+   const cs = rev && rev.review_criteria;
+   if(!cs || !cs.length) return 0;
+   const sum = cs.reduce((a, c) => a + Number(c.score || 0), 0);
+   return sum / cs.length;
+ }
  const addReview=()=>{setReviews(reviews+1);setModal(null);setReviewText('');toast('Avaliação registrada nesta demonstração!')};
  const addProduct=()=>{if(!newProduct.name||!newProduct.price){toast('Preencha nome e preço.');return}setItems([...items,{id:Date.now(),place:Number(newProduct.place),name:newProduct.name,price:Number(newProduct.price),category:'Novo produto',image:'https://images.unsplash.com/photo-1550547660-d9450f859349?w=700',desc:newProduct.desc,available:true}]);setNewProduct({name:'',price:'',place:'1',desc:''});setModal(null);toast('Produto adicionado à demonstração.')};
  const sideLinks=[...nav,['Meu perfil',UserRound],['Painel do proprietário',Store],['Administração',ShieldCheck],['Configurações',Settings]];
@@ -170,7 +196,7 @@ export default function App(){
  <section className="section-head feed-head"><div><div className="eyebrow">ACONTECE NO PAP&ANDO</div><h2>Da comunidade</h2></div><button className="outline" onClick={()=>setModal('post')}><Plus size={16}/> Nova publicação</button></section>
  <div className="feed-grid">{feed.slice(0,2).map((f,i)=><FeedCard key={i} f={f} liked={liked.includes(i)} onLike={()=>toggleLike(i)} onReview={()=>setModal('review')}/>)}</div></>}
  {page==='Explorar'&&<><PageTitle eyebrow="DESCUBRA SUA PRÓXIMA EXPERIÊNCIA" title="Explore sabores" desc="Encontre lanchonetes, cafeterias e novas experiências na sua região."/><div className="searchbar"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por lugar ou categoria..."/><button><Filter size={17}/> Filtros</button></div><div className="chips">{['Todas','Hamburgueria','Lanches','Cafeteria'].map(c=><button className={category===c?'chip selected':'chip'} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="results-line">{filtered.length} lugares encontrados <span>Ordenar: <b>Mais relevantes⌄</b></span></div><div className="place-grid">{filtered.map(p=><PlaceCard key={p.id} p={p} onClick={()=>openPlace(p)}/>)}</div></>}
- {page==='Detalhes'&&selected&&<><button className="back-link" onClick={()=>go('Explorar')}>← Voltar para explorar</button><div className="detail-hero"><img src={selected.image}/><div className="detail-overlay"><span className="hero-tag">{selected.category}</span><h1>{selected.name}</h1><p><MapPin size={15}/> {selected.city} · {selected.distance}</p></div></div><div className="detail-cols"><div><div className="rating-big"><Star fill="currentColor"/><b>{selected.rating}</b><span>({selected.reviews} avaliações)</span>{selected.verified&&<span className="verified"><ShieldCheck size={14}/> Verificado</span>}</div><h2>Sobre o lugar</h2><p className="muted">{selected.desc}</p><div className="section-head compact"><h2>Cardápio em destaque</h2><span className="muted">Preços ilustrativos</span></div><div className="product-list">{productsForSelected().map(x=><div className="product-row"><img src={x.image||''} alt=""/><div><b>{x.name}</b><p>{x.desc}</p><strong>{money(x.price)}</strong></div><span className="available">{x.available===false?'Indisponível':'Disponível'}</span></div>)}</div><div className="section-head compact"><h2>O que dizem por aí</h2><button className="text-link" onClick={()=>setModal('review')}>Avaliar lugar <Plus size={15}/></button></div><ReviewSample/></div><aside className="info-card"><h3>Informações</h3><p><MapPin/> {selected.city}</p><p><Clock/> Hoje · 18h às 23h</p><p><Utensils/> {selected.category}</p><p><span className="price-dot">$</span> {selected.price}</p><button className="primary full" onClick={()=>setModal('review')}>Escrever avaliação</button></aside></div></>}
+ {page==='Detalhes'&&selected&&<><button className="back-link" onClick={()=>go('Explorar')}>â† Voltar para explorar</button><div className="detail-hero"><img src={selected.image}/><div className="detail-overlay"><span className="hero-tag">{selected.category}</span><h1>{selected.name}</h1><p><MapPin size={15}/> {selected.city} Â· {selected.distance}</p></div></div><div className="detail-cols"><div><div className="rating-big"><Star fill="currentColor"/><b>{selected.rating}</b><span>({selected.reviews} avaliaÃ§Ãµes)</span>{selected.verified&&<span className="verified"><ShieldCheck size={14}/> Verificado</span>}</div><h2>Sobre o lugar</h2><p className="muted">{selected.desc}</p><div className="section-head compact"><h2>CardÃ¡pio em destaque</h2><span className="muted">PreÃ§os ilustrativos</span></div><div className="product-list">{productsForSelected().map(x=><div className="product-row"><img src={x.image||''} alt=""/><div><b>{x.name}</b><p>{x.desc}</p><strong>{money(x.price)}</strong></div><span className="available">{x.available===false?'IndisponÃ­vel':'DisponÃ­vel'}</span></div>)}</div><div className="section-head compact"><h2>O que dizem por aÃ­</h2><button className="text-link" onClick={()=>setReviewForm({ open:true, target:selected, initial:null })}>Avaliar lugar <Plus size={15}/></button></div>{(()=>{const realReviews = (typeof selected.id !== 'number') ? (reviewsByEstablishment[selected.id] || null) : null;if(realReviews === null){return <ReviewSample/>;}if(realReviews.length === 0){return <p className="muted">Nenhuma avaliaÃ§Ã£o ainda. Que tal ser o primeiro a avaliar?</p>;}return <>{realReviews.map(r =>{const avg = reviewAverage(r);const author = (r.profiles && r.profiles.full_name) ? r.profiles.full_name : ((r.profiles && r.profiles.username) ? r.profiles.username : 'UsuÃ¡rio');const handle = (r.profiles && r.profiles.username) ? '@'+r.profiles.username : '';const initials = (author.split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)) || 'PA';const isMine = user && r.author_id === user.id;return <article className="review-card" key={r.id}><div className="review-head"><div className="avatar">{r.anonymous?'AN':initials}</div><div><b>{r.anonymous?'AnÃ´nimo':author} <small>Â· {handle}</small></b><div className="stars">{[1,2,3,4,5].map(i=><Star key={i} size={13} fill={i<=Math.round(avg)?'currentColor':'none'}/>)} <span style={{marginLeft:6,fontWeight:600}}>{avg.toFixed(1)}</span></div></div>{isMine && <div style={{display:'flex',gap:6}}><button className="icon-btn" title="Editar" onClick={()=>setReviewForm({ open:true, target:selected, initial:{ id:r.id, body:r.body||'', anonymous:r.anonymous, criteria:r.review_criteria||[] } })}><MoreHorizontal size={16}/></button><button className="icon-btn" title="Excluir" onClick={async()=>{ if(window.confirm('Excluir sua avaliaÃ§Ã£o?')){ const { error } = await deleteReview(r.id); if(error){ toast('NÃ£o foi possÃ­vel excluir: '+(error.message||'')); } else { toast('AvaliaÃ§Ã£o excluÃ­da.'); refreshReviews(selected.id); } } }}>âœ•</button></div>}</div>{r.body && <p>{r.body}</p>}<ReviewComments review={r}/></article>;})}</>;})()}</div><aside className="info-card"><h3>InformaÃ§Ãµes</h3><p><MapPin/> {selected.city}</p><p><Clock/> Hoje Â· 18h Ã s 23h</p><p><Utensils/> {selected.category}</p><p><span className="price-dot">$</span> {selected.price}</p>{(()=>{const realReviews = (typeof selected.id !== 'number') ? (reviewsByEstablishment[selected.id] || null) : null;const list = realReviews || [];const avg = list.length ? (list.reduce((s,r)=>s+reviewAverage(r),0)/list.length).toFixed(1) : 'â€”';return <p className="muted"><b>{avg}</b> Â· {list.length} avaliaÃ§Ãµes</p>;})()}<button className="primary full" onClick={()=>setReviewForm({ open:true, target:selected, initial:null })}>Escrever avaliaÃ§Ã£o</button></aside></div></>}
  {page==='Rankings'&&<><PageTitle eyebrow="QUEM FAZ BONITO NA CIDADE" title="Rankings da comunidade" desc="Reconhecimento para quem entrega sabor e compartilha boas descobertas."/><div className="tabs"><button className="tab active">Lanchonetes</button><button className="tab" onClick={()=>toast('Ranking de consumidores: dados demonstrativos.')}>Consumidores</button></div><div className="ranking-list">{[...visiblePlaces].sort((a,b)=>b.rating-a.rating).map((p,i)=><div className="rank-row" onClick={()=>openPlace(p)}><div className="rank-number">{String(i+1).padStart(2,'0')}</div><img src={p.image}/><div className="rank-info"><b>{p.name}</b><small>{p.category} · {p.city}</small></div><div className="rank-score"><Star fill="currentColor"/><b>{p.rating.toFixed(1)}</b><small>{p.reviews} avaliações</small></div><ChevronRight/></div>)}</div><div className="note">As classificações são demonstrativas e usam dados fictícios. O ranking real deverá considerar volume e qualidade das avaliações.</div></>}
  {page==='Mensagens'&&<><PageTitle eyebrow="CONVERSE COM A COMUNIDADE" title="Mensagens" desc="Troque dicas e descubra novos lugares com outros consumidores."/><div className="chat-layout"><div className="chat-list"><div className="chat-search"><Search/><input placeholder="Buscar conversa"/></div>{['Gabriel Oliveira','Beatriz Costa','Lucas Mendes'].map((n,i)=><button className="chat-person" onClick={()=>setSelected({name:n})}><div className="avatar">{n.split(' ').map(x=>x[0]).join('')}</div><div><b>{n}</b><small>{['Você precisa provar aquele smash!','Obrigada pela dica 💛','Vamos marcar um café?'][i]}</small></div>{i===0&&<em>2</em>}</button>)}</div><div className="chat-window"><div className="chat-empty"><MessageCircle size={34}/><b>Suas conversas</b><p>Selecione uma conversa para visualizar as mensagens.</p><small>Mensagens são apenas uma prévia demonstrativa nesta versão.</small></div><div className="chat-compose"><input value={chatText} onChange={e=>setChatText(e.target.value)} placeholder="Escreva uma mensagem..."/><button className="primary" onClick={()=>{if(chatText){toast('Envio real requer backend configurado.');setChatText('')}}}><Send size={17}/></button></div></div></div></>}
  {page==='Painel do proprietário'&&<><PageTitle eyebrow="ÁREA COMERCIAL" title="Painel do proprietário" desc="Acompanhe sua presença no Pap&ando e mantenha seu cardápio atualizado."/>{isSupabaseConfigured && user && myEstablishments.length === 0 && (<div className="owner-cta"><div><b>Quer cadastrar seu negócio?</b><p className="muted">Envie os dados do seu estabelecimento. Quando aprovado por um administrador, você poderá gerenciar produtos e avaliações por aqui.</p></div><button className="primary" onClick={()=>setEstablishmentForm(true)}><Plus size={16}/> Cadastrar estabelecimento</button></div>)}{isSupabaseConfigured && user && myEstablishments.length > 0 && (<>{myEstablishments.map(est=>{const prods = productsByEstablishment[est.id] || []; return <div className="owner-block" key={est.id}><div className="section-head"><div><div className="eyebrow">{est.status === 'approved' ? 'APROVADO' : est.status === 'pending' ? 'AGUARDANDO APROVACAO' : (est.status || '').toUpperCase()}</div><h2>{est.name}</h2><small className="muted">{est.category} · {est.city}{est.state?', '+est.state:''}</small></div><button className="primary" onClick={()=>setProductForm({ open:true, initial:null, establishmentId:est.id })}><Plus size={16}/> Adicionar produto</button></div><div className="admin-table"><div className="table-head"><span>PRODUTO</span><span>PREÇO</span><span>STATUS</span><span>AÇÕES</span></div>{prods.length === 0 ? <div className="table-row"><div className="muted" style={{gridColumn:'1 / -1'}}>Nenhum produto cadastrado ainda.</div></div> : prods.map(p=><div className="table-row" key={p.id}><div className="table-product"><img src="" alt=""/><b>{p.name}</b><small className="muted">{p.category || ''}</small></div><div><b>{money(Number(p.price))}</b>{p.promotional_price !== null && p.promotional_price !== undefined && <small className="muted" style={{display:'block'}}>promo: {money(Number(p.promotional_price))}</small>}</div><span className={'status '+(p.available?'ok':'pending')}>{p.available?'Disponível':'Indisponível'}</span><div style={{display:'flex',gap:4}}><button className="icon-btn" title="Editar" onClick={()=>setProductForm({ open:true, initial:{ id:p.id, name:p.name, description:p.description, category:p.category, price:p.price, promotional_price:p.promotional_price, stock:p.stock, available:p.available }, establishmentId:est.id })}><MoreHorizontal size={16}/></button><button className="icon-btn" title="Excluir" onClick={async()=>{ if(window.confirm('Excluir '+p.name+'?')){ const { error } = await deleteProduct(p.id); if(error){ toast('Erro ao excluir: '+(error.message||'')); } else { toast('Produto excluido.'); refreshProducts(est.id); } } }}>✕</button></div></div>)}</div></div>;})}</>)}<div className="stats-grid"><Stat icon={Star} label="Nota média" value="4,8" sub="Com base em 128 avaliações"/><Stat icon={EyeIcon} label="Visualizações" value="2.4k" sub="+12% neste mês"/><Stat icon={MessageCircle} label="Avaliações" value="128" sub="8 novas nesta semana"/><Stat icon={Package} label="Produtos ativos" value={items.length} sub="Cardápio demonstrativo"/></div><div className="section-head"><h2>Meus produtos</h2><button className="primary" onClick={()=>setModal('product')}><Plus size={16}/> Adicionar produto</button></div><div className="admin-table"><div className="table-head"><span>PRODUTO</span><span>PREÇO</span><span>STATUS</span><span>AÇÕES</span></div>{items.filter(x=>x.place===1).map(x=><div className="table-row"><div className="table-product"><img src={x.image}/><b>{x.name}</b></div><b>{money(x.price)}</b><span className="status ok">Disponível</span><button className="icon-btn" onClick={()=>toast('Edição de produto demonstrativa.')}><MoreHorizontal/></button></div>)}</div><div className="note">Você está visualizando dados fictícios. Para gerenciar um estabelecimento real, configure o Supabase e as permissões de proprietário.</div></>}
@@ -188,6 +214,7 @@ export default function App(){
  <AuthScreen open={!!authModal} onClose={()=>setAuthModal(false)} />
  <EstablishmentForm open={!!establishmentForm} onClose={()=>setEstablishmentForm(false)} onCreated={()=>toast('Cadastro enviado para analise. Aguarde aprovacao do admin.')} />
  <ProductForm open={productForm.open} onClose={()=>setProductForm({ open:false, initial:null, establishmentId:null })} onSaved={()=>{ if(productForm.establishmentId) refreshProducts(productForm.establishmentId); toast('Produto salvo.'); }} initial={productForm.initial} establishmentId={productForm.establishmentId} />
+ <ReviewForm open={reviewForm.open} onClose={()=>setReviewForm({ open:false, target:null, initial:null })} onSaved={()=>{ if(reviewForm.target) refreshReviews(reviewForm.target.id); toast('Avaliação salva.'); }} establishmentId={reviewForm.target ? reviewForm.target.id : null} initial={reviewForm.initial} />
  </div>
 }
 function EyeIcon(p){return <BarChart3 {...p}/>}
@@ -195,4 +222,69 @@ function PageTitle({eyebrow,title,desc}){return <div className="page-title"><div
 function PlaceCard({p,onClick}){return <article className="place-card" onClick={onClick}><div className="place-photo"><img src={p.image}/>{p.verified&&<span className="verified-badge"><ShieldCheck size={13}/> Verificado</span>}<button className="heart-btn" onClick={e=>{e.stopPropagation();}}> <Heart size={17}/></button></div><div className="place-body"><div className="place-meta">{p.category}<span>·</span>{p.distance}</div><h3>{p.name}</h3><p>{p.desc}</p><div className="place-footer"><div className="stars"><Star size={15} fill="currentColor"/><b>{p.rating}</b><small>({p.reviews})</small></div><span>{p.price}</span></div></div></article>}
 function FeedCard({f,liked,onLike,onReview}){return <article className="feed-card"><div className="feed-user"><div className="avatar">{f.user.slice(1,3).toUpperCase()}</div><div><b>{f.user}</b><small>{f.place} · {f.time}</small></div><MoreHorizontal/></div><p>{f.text}</p><img className="feed-image" src={f.image}/><div className="feed-actions"><button onClick={onLike} className={liked?'liked':''}><Heart size={18} fill={liked?'currentColor':'none'}/> {f.likes+(liked?1:0)}</button><button onClick={onReview}><MessageCircle size={18}/> Comentar</button><button><Send size={17}/> Compartilhar</button></div><div className="feed-rating">{[1,2,3,4,5].map(i=><Star size={13} fill={i<=f.stars?'currentColor':'none'}/>)}</div></article>}
 function ReviewSample(){return <div className="review-sample"><div className="avatar">MA</div><div><b>@marina.avalia <span>· há 2 dias</span></b><div className="stars">{[1,2,3,4,5].map(i=><Star size={12} fill="currentColor"/>)}</div><p>Experiência excelente! Ingredientes frescos e atendimento atencioso.</p></div></div>}
+function ReviewComments({ review }) {
+  const { user } = useAuthSafe();
+  const list = commentsByReview[review.id] || null;
+  const draft = commentDrafts[review.id] || '';
+  const initial = (review.profiles && (review.profiles.full_name || review.profiles.username)) || 'Usuário';
+  const initials = (initial.split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)) || 'PA';
+  async function load(){
+    const { data, error } = await listCommentsByReview(review.id);
+    if(error){ console.error('Falha ao buscar comentários:', error); setCommentsByReview(prev => ({ ...prev, [review.id]: [] })); return; }
+    setCommentsByReview(prev => ({ ...prev, [review.id]: data || [] }));
+  }
+  // Carrega uma vez por review
+  React.useEffect(()=>{ if(isSupabaseConfigured && list === null) load(); /* eslint-disable-next-line */ }, [review.id]);
+  if(!isSupabaseConfigured) return null;
+  async function submit(){
+    const text = (draft||'').trim();
+    if(!text) return;
+    if(!user){ toast('Faça login para comentar.'); return; }
+    const { error } = await createComment({ reviewId: review.id, body: text });
+    if(error){ toast('Não foi possível comentar: '+(error.message||'')); return; }
+    setCommentDrafts(prev => ({ ...prev, [review.id]: '' }));
+    load();
+  }
+  async function remove(id, authorId){
+    if(!user){ toast('Faça login para excluir.'); return; }
+    if(user.id !== authorId){ toast('Você só pode excluir seus próprios comentários.'); return; }
+    if(!window.confirm('Excluir comentário?')) return;
+    const { error } = await deleteComment(id);
+    if(error){ toast('Não foi possível excluir: '+(error.message||'')); return; }
+    load();
+  }
+  return (
+    <div className="review-comments">
+      {(list || []).map(c => {
+        const an = c.profiles && c.profiles.full_name ? c.profiles.full_name : (c.profiles && c.profiles.username ? c.profiles.username : 'Usuário');
+        const ini = (an.split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)) || 'PA';
+        const isMine = user && c.author_id === user.id;
+        return <div className="comment-row" key={c.id}>
+          <div className="avatar small">{ini}</div>
+          <div className="comment-body">
+            <b>{an} <small>· @{c.profiles && c.profiles.username ? c.profiles.username : 'usuario'}</small></b>
+            <p>{c.body}</p>
+          </div>
+          {isMine && <button className="icon-btn" title="Excluir" onClick={()=>remove(c.id, c.author_id)}>✕</button>}
+        </div>;
+      })}
+      {user && (
+        <div className="comment-compose">
+          <div className="avatar small">{initials}</div>
+          <input
+            value={draft}
+            onChange={e=>setCommentDrafts(prev => ({ ...prev, [review.id]: e.target.value }))}
+            placeholder="Adicione um comentário..."
+          />
+          <button className="primary" onClick={submit}>Comentar</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Hook que nao da erro se nao estiver dentro do provider (usado em <ReviewComments/>)
+function useAuthSafe(){
+  try { return useAuth(); } catch { return { user: null, profile: null }; }
+}
 function Stat({icon:I,label,value,sub}){return <div className="stat-card"><div className="stat-icon"><I size={19}/></div><span>{label}</span><b>{value}</b><small>{sub}</small></div>}

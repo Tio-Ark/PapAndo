@@ -197,3 +197,174 @@ export async function listMyOwnedEstablishments() {
     .filter(Boolean);
   return { data: establishments, error: null };
 }
+
+// =====================================================================
+// AVALIACOES (reviews)
+// =====================================================================
+
+// Lista as avaliacoes de um estabelecimento, com criterios e dados do
+// autor embutidos. Visibilidade segue o RLS (SELECT publico).
+export async function listReviewsByEstablishment(establishmentId) {
+  if (!isSupabaseConfigured || !supabase || !establishmentId) {
+    return { source: 'demo', data: [], error: null };
+  }
+  const { data, error } = await supabase
+    .from('reviews')
+    .select(
+      'id, establishment_id, author_id, anonymous, body, created_at, updated_at,' +
+        ' review_criteria(criterion, score),' +
+        ' profiles(full_name, username)'
+    )
+    .eq('establishment_id', establishmentId)
+    .order('created_at', { ascending: false });
+  return { source: 'supabase', data: data || [], error: error || null };
+}
+
+// Cria uma avaliacao e seus criterios. RLS exige usuario autenticado.
+// Falha com UNIQUE(establishment_id, author_id) se o usuario ja avaliou.
+export async function createReview(payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  if (!payload || !payload.establishmentId) {
+    return { data: null, error: new Error('Estabelecimento obrigatorio.') };
+  }
+  if (!payload.criteria || typeof payload.criteria !== 'object') {
+    return { data: null, error: new Error('Criterios ausentes.') };
+  }
+  const { data: review, error: reviewErr } = await supabase
+    .from('reviews')
+    .insert({
+      establishment_id: payload.establishmentId,
+      anonymous: !!payload.anonymous,
+      body: (payload.body || '').trim() || null,
+    })
+    .select()
+    .single();
+  if (reviewErr) return { data: null, error: reviewErr };
+
+  const rows = Object.entries(payload.criteria)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([criterion, score]) => ({
+      review_id: review.id,
+      criterion,
+      score: Number(score),
+    }));
+  if (rows.length) {
+    const { error: cErr } = await supabase
+      .from('review_criteria')
+      .insert(rows);
+    if (cErr) return { data: review, error: cErr };
+  }
+  return { data: review, error: null };
+}
+
+// Atualiza corpo/anonimato e substitui os criterios (deleta antigos e insere novos).
+export async function updateReview(id, payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  const update = {};
+  if (payload.body !== undefined) update.body = (payload.body || '').trim() || null;
+  if (payload.anonymous !== undefined) update.anonymous = !!payload.anonymous;
+
+  const { data, error } = await supabase
+    .from('reviews')
+    .update(update)
+    .eq('id', id)
+    .select()
+    .single();
+  if (error) return { data: null, error };
+
+  if (payload.criteria && typeof payload.criteria === 'object') {
+    const { error: delErr } = await supabase
+      .from('review_criteria')
+      .delete()
+      .eq('review_id', id);
+    if (delErr) return { data, error: delErr };
+
+    const rows = Object.entries(payload.criteria)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([criterion, score]) => ({
+        review_id: id,
+        criterion,
+        score: Number(score),
+      }));
+    if (rows.length) {
+      const { error: insErr } = await supabase
+        .from('review_criteria')
+        .insert(rows);
+      if (insErr) return { data, error: insErr };
+    }
+  }
+  return { data, error: null };
+}
+
+// Exclui uma avaliacao (e seus criterios + comentarios em cascata).
+export async function deleteReview(id) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  const { data, error } = await supabase
+    .from('reviews')
+    .delete()
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
+
+// =====================================================================
+// COMENTARIOS sobre avaliacoes
+// =====================================================================
+
+export async function listCommentsByReview(reviewId) {
+  if (!isSupabaseConfigured || !supabase || !reviewId) {
+    return { source: 'demo', data: [], error: null };
+  }
+  const { data, error } = await supabase
+    .from('comments')
+    .select(
+      'id, body, created_at, author_id,' +
+        ' profiles(full_name, username)'
+    )
+    .eq('review_id', reviewId)
+    .order('created_at', { ascending: true });
+  return { source: 'supabase', data: data || [], error: error || null };
+}
+
+export async function createComment(payload) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  if (!payload || !payload.reviewId) {
+    return { data: null, error: new Error('Avaliacao obrigatoria.') };
+  }
+  if (!payload.body || !payload.body.trim()) {
+    return { data: null, error: new Error('Comentario vazio.') };
+  }
+  const { data, error } = await supabase
+    .from('comments')
+    .insert({
+      review_id: payload.reviewId,
+      body: payload.body.trim(),
+    })
+    .select(
+      'id, body, created_at, author_id, profiles(full_name, username)'
+    )
+    .single();
+  return { data, error };
+}
+
+export async function deleteComment(id) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: null, error: new Error('Supabase nao configurado.') };
+  }
+  const { data, error } = await supabase
+    .from('comments')
+    .delete()
+    .eq('id', id)
+    .select()
+    .single();
+  return { data, error };
+}
