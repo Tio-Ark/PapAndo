@@ -6,6 +6,7 @@
 --   3. Pode ser executado mais de uma vez (idempotente).
 --
 -- O que este arquivo faz:
+--   0. Remove as politicas RLS e funcoes antigas de mensagens (sem apagar dados)
 --   1. Cria a funcao auxiliar public.is_conversation_participant(uuid)
 --   2. Corrige as politicas RLS de conversations, conversation_participants
 --      e messages (leitura entre participantes, sem recursao)
@@ -18,11 +19,52 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
--- 0. Remove versoes antigas das funcoes (Fase 6)
---    O PostgreSQL nao permite renomear parametros via CREATE OR REPLACE,
---    por isso removemos antes de criar. Setores que usavam as funcoes antigas
---    ficam sem efeito; as politicas abaixo sao recriadas logo em seguida.
+-- 0. Limpeza das versoes antigas (seguro e reversivel)
+--
+--    O PostgreSQL nao permite renomear parametros de uma funcao existente
+--    via CREATE OR REPLACE, e nao deixa remover a funcao enquanto houver
+--    politicas que dependam dela. Por isso:
+--      a) removemos TODAS as politicas das 3 tabelas de mensagens
+--         (inclusive politicas de nomes desconhecidos de versoes antigas);
+--      b) removemos as funcoes antigas.
+--    Os incisos (c) e (d) recriam politicas e funcoes abaixo.
+--    Nenhum DADO de tabela e apagado; apenas regras de acesso.
 -- ---------------------------------------------------------------------
+
+-- (a) Politicas de conversations
+do $$
+declare r record;
+begin
+  for r in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'conversations'
+  loop
+    execute format('drop policy if exists %I on public.conversations', r.policyname);
+  end loop;
+end $$;
+
+-- (b) Politicas de conversation_participants
+do $$
+declare r record;
+begin
+  for r in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'conversation_participants'
+  loop
+    execute format('drop policy if exists %I on public.conversation_participants', r.policyname);
+  end loop;
+end $$;
+
+-- (c) Politicas de messages
+do $$
+declare r record;
+begin
+  for r in select policyname from pg_policies
+           where schemaname = 'public' and tablename = 'messages'
+  loop
+    execute format('drop policy if exists %I on public.messages', r.policyname);
+  end loop;
+end $$;
+
+-- (d) Funcoes antigas (agora sem dependencias)
 drop function if exists public.is_conversation_participant(uuid);
 drop function if exists public.create_conversation(uuid[]);
 drop function if exists public.mark_conversation_read(uuid);
