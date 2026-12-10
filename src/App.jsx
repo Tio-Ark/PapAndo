@@ -3,9 +3,10 @@ import {Home,Compass,MessageCircle, Trophy,Store,UserRound,Settings,Sun,Moon,Sea
 import { useAuth } from './contexts/AuthContext.jsx';
 import AuthScreen from './components/AuthScreen.jsx';
 import EstablishmentForm from './components/EstablishmentForm.jsx';
-import { listApprovedEstablishments, listProductsByEstablishment, listMyOwnedEstablishments, deleteProduct, listReviewsByEstablishment, deleteReview, listCommentsByReview, createComment, deleteComment } from './lib/data.js';
+import { listApprovedEstablishments, listProductsByEstablishment, listMyOwnedEstablishments, deleteProduct, listReviewsByEstablishment, deleteReview, listCommentsByReview, createComment, deleteComment, listFeedPosts, deletePost } from './lib/data.js'
 import ProductForm from './components/ProductForm.jsx';
 import ReviewForm from './components/ReviewForm.jsx';
+import PostForm from './components/PostForm.jsx';
 
 // Mapeia o valor do banco ('customer' | 'owner' | 'admin') para o rotulo em portugues
 const roleLabels = { customer: 'Cliente', owner: 'Proprietario', admin: 'Administrador' };
@@ -44,7 +45,7 @@ const feed=[
 ];
 const money=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 export default function App(){
- const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState(''),[authModal,setAuthModal]=useState(false),[realPlaces,setRealPlaces]=useState([]),[estSource,setEstSource]=useState('demo'),[establishmentForm,setEstablishmentForm]=useState(false),[productsByEstablishment,setProductsByEstablishment]=useState({}),[myEstablishments,setMyEstablishments]=useState([]),[productForm,setProductForm]=useState({ open:false, initial:null, establishmentId:null }),[reviewsByEstablishment,setReviewsByEstablishment]=useState({}),[commentsByReview,setCommentsByReview]=useState({}),[reviewForm,setReviewForm]=useState({ open:false, target:null, initial:null }),[commentDrafts,setCommentDrafts]=useState({});
+ const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[chatText,setChatText]=useState(''),[authModal,setAuthModal]=useState(false),[realPlaces,setRealPlaces]=useState([]),[estSource,setEstSource]=useState('demo'),[establishmentForm,setEstablishmentForm]=useState(false),[productsByEstablishment,setProductsByEstablishment]=useState({}),[myEstablishments,setMyEstablishments]=useState([]),[productForm,setProductForm]=useState({ open:false, initial:null, establishmentId:null }),[reviewsByEstablishment,setReviewsByEstablishment]=useState({}),[commentsByReview,setCommentsByReview]=useState({}),[reviewForm,setReviewForm]=useState({ open:false, target:null, initial:null }),[commentDrafts,setCommentDrafts]=useState({}),[feedPosts,setFeedPosts]=useState([]),[postForm,setPostForm]=useState(false);
  const { user, profile, signOut, isSupabaseConfigured } = useAuth();
  const currentRole = displayRole(profile, role);
  const currentName = displayName(profile);
@@ -156,6 +157,26 @@ export default function App(){
    setProductsByEstablishment(prev => { const next = { ...prev }; delete next[establishmentId]; return next; });
  }
 
+ // Carrega as publicacoes reais do feed (visiveis publicas)
+ useEffect(()=>{
+   if(!isSupabaseConfigured){ setFeedPosts([]); return; }
+   (async()=>{
+     const { data, error } = await listFeedPosts({ limit: 30 });
+     if(error){ console.error('[Pap&ando] Falha ao buscar o feed:', error); setFeedPosts([]); return; }
+     setFeedPosts(Array.isArray(data) ? data : []);
+   })();
+ },[isSupabaseConfigured]);
+
+ // Recarrega o feed depois de criar/excluir uma publicacao
+ function refreshFeed(){
+   if(!isSupabaseConfigured) return;
+   (async()=>{
+     const { data, error } = await listFeedPosts({ limit: 30 });
+     if(error){ console.error('[Pap&ando] Falha ao recarregar o feed:', error); return; }
+     setFeedPosts(Array.isArray(data) ? data : []);
+   })();
+ }
+
  // Carrega avaliacoes reais do estabelecimento selecionado (UUID)
  useEffect(()=>{
    if(!selected || !isSupabaseConfigured) return;
@@ -193,8 +214,8 @@ export default function App(){
  <section className="hero"><div className="hero-copy"><span className="hero-tag">COMUNIDADE GASTRONÔMICA</span><h2>Tem sabor novo<br/>na sua cidade.</h2><p>Encontre lugares especiais, veja o que a comunidade está falando e compartilhe suas descobertas.</p><button className="hero-btn" onClick={()=>go('Explorar')}>Descobrir agora <ChevronRight size={17}/></button></div><div className="hero-art"><img src="https://images.unsplash.com/photo-1550547660-d9450f859349?w=900" /></div><div className="hero-stamp">BOM<br/>DEMAIS!<span>✦</span></div></section>
  <section className="section-head"><div><div className="eyebrow">SELEÇÃO DA COMUNIDADE</div><h2>Lugares que valem a visita</h2></div><button className="text-link" onClick={()=>go('Explorar')}>Ver todos <ChevronRight size={16}/></button></section>
  <div className="place-grid">{visiblePlaces.map(p=><PlaceCard key={p.id} p={p} onClick={()=>openPlace(p)}/>)}</div>
- <section className="section-head feed-head"><div><div className="eyebrow">ACONTECE NO PAP&ANDO</div><h2>Da comunidade</h2></div><button className="outline" onClick={()=>setModal('post')}><Plus size={16}/> Nova publicação</button></section>
- <div className="feed-grid">{feed.slice(0,2).map((f,i)=><FeedCard key={i} f={f} liked={liked.includes(i)} onLike={()=>toggleLike(i)} onReview={()=>setModal('review')}/>)}</div></>}
+ <section className="section-head feed-head"><div><div className="eyebrow">ACONTECE NO PAP&ANDO</div><h2>Da comunidade</h2></div><button className="outline" onClick={()=>{ if(isSupabaseConfigured){ setPostForm(true); } else { setModal('post'); } }}><Plus size={16}/> Nova publicação</button></section>
+ <div className="feed-grid">{feedPosts.length ? feedPosts.slice(0,6).map(p=><PostCard key={p.id} post={p} isMine={!!(user && p.author_id===user.id)} onOpenPlace={est=>{const found=visiblePlaces.find(x=>x.id===est.id); if(found) openPlace(found); else toast('Estabelecimento indisponível no momento.');}} onDelete={async()=>{ if(!window.confirm('Excluir esta publicação?')) return; const { error } = await deletePost(p.id); if(error){ toast('Não foi possível excluir: '+(error.message||'')); return; } toast('Publicação excluída.'); refreshFeed(); }}/>) : feed.slice(0,2).map((f,i)=><FeedCard key={i} f={f} liked={liked.includes(i)} onLike={()=>toggleLike(i)} onReview={()=>setModal('review')}/>)}</div></>}
  {page==='Explorar'&&<><PageTitle eyebrow="DESCUBRA SUA PRÓXIMA EXPERIÊNCIA" title="Explore sabores" desc="Encontre lanchonetes, cafeterias e novas experiências na sua região."/><div className="searchbar"><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar por lugar ou categoria..."/><button><Filter size={17}/> Filtros</button></div><div className="chips">{['Todas','Hamburgueria','Lanches','Cafeteria'].map(c=><button className={category===c?'chip selected':'chip'} onClick={()=>setCategory(c)}>{c}</button>)}</div><div className="results-line">{filtered.length} lugares encontrados <span>Ordenar: <b>Mais relevantes⌄</b></span></div><div className="place-grid">{filtered.map(p=><PlaceCard key={p.id} p={p} onClick={()=>openPlace(p)}/>)}</div></>}
  {page==='Detalhes'&&selected&&<><button className="back-link" onClick={()=>go('Explorar')}>â† Voltar para explorar</button><div className="detail-hero"><img src={selected.image}/><div className="detail-overlay"><span className="hero-tag">{selected.category}</span><h1>{selected.name}</h1><p><MapPin size={15}/> {selected.city} Â· {selected.distance}</p></div></div><div className="detail-cols"><div><div className="rating-big"><Star fill="currentColor"/><b>{selected.rating}</b><span>({selected.reviews} avaliaÃ§Ãµes)</span>{selected.verified&&<span className="verified"><ShieldCheck size={14}/> Verificado</span>}</div><h2>Sobre o lugar</h2><p className="muted">{selected.desc}</p><div className="section-head compact"><h2>CardÃ¡pio em destaque</h2><span className="muted">PreÃ§os ilustrativos</span></div><div className="product-list">{productsForSelected().map(x=><div className="product-row"><img src={x.image||''} alt=""/><div><b>{x.name}</b><p>{x.desc}</p><strong>{money(x.price)}</strong></div><span className="available">{x.available===false?'IndisponÃ­vel':'DisponÃ­vel'}</span></div>)}</div><div className="section-head compact"><h2>O que dizem por aÃ­</h2><button className="text-link" onClick={()=>setReviewForm({ open:true, target:selected, initial:null })}>Avaliar lugar <Plus size={15}/></button></div>{(()=>{const realReviews = (typeof selected.id !== 'number') ? (reviewsByEstablishment[selected.id] || null) : null;if(realReviews === null){return <ReviewSample/>;}if(realReviews.length === 0){return <p className="muted">Nenhuma avaliaÃ§Ã£o ainda. Que tal ser o primeiro a avaliar?</p>;}return <>{realReviews.map(r =>{const avg = reviewAverage(r);const author = (r.profiles && r.profiles.full_name) ? r.profiles.full_name : ((r.profiles && r.profiles.username) ? r.profiles.username : 'UsuÃ¡rio');const handle = (r.profiles && r.profiles.username) ? '@'+r.profiles.username : '';const initials = (author.split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)) || 'PA';const isMine = user && r.author_id === user.id;return <article className="review-card" key={r.id}><div className="review-head"><div className="avatar">{r.anonymous?'AN':initials}</div><div><b>{r.anonymous?'AnÃ´nimo':author} <small>Â· {handle}</small></b><div className="stars">{[1,2,3,4,5].map(i=><Star key={i} size={13} fill={i<=Math.round(avg)?'currentColor':'none'}/>)} <span style={{marginLeft:6,fontWeight:600}}>{avg.toFixed(1)}</span></div></div>{isMine && <div style={{display:'flex',gap:6}}><button className="icon-btn" title="Editar" onClick={()=>setReviewForm({ open:true, target:selected, initial:{ id:r.id, body:r.body||'', anonymous:r.anonymous, criteria:r.review_criteria||[] } })}><MoreHorizontal size={16}/></button><button className="icon-btn" title="Excluir" onClick={async()=>{ if(window.confirm('Excluir sua avaliaÃ§Ã£o?')){ const { error } = await deleteReview(r.id); if(error){ toast('NÃ£o foi possÃ­vel excluir: '+(error.message||'')); } else { toast('AvaliaÃ§Ã£o excluÃ­da.'); refreshReviews(selected.id); } } }}>âœ•</button></div>}</div>{r.body && <p>{r.body}</p>}<ReviewComments review={r}/></article>;})}</>;})()}</div><aside className="info-card"><h3>InformaÃ§Ãµes</h3><p><MapPin/> {selected.city}</p><p><Clock/> Hoje Â· 18h Ã s 23h</p><p><Utensils/> {selected.category}</p><p><span className="price-dot">$</span> {selected.price}</p>{(()=>{const realReviews = (typeof selected.id !== 'number') ? (reviewsByEstablishment[selected.id] || null) : null;const list = realReviews || [];const avg = list.length ? (list.reduce((s,r)=>s+reviewAverage(r),0)/list.length).toFixed(1) : 'â€”';return <p className="muted"><b>{avg}</b> Â· {list.length} avaliaÃ§Ãµes</p>;})()}<button className="primary full" onClick={()=>setReviewForm({ open:true, target:selected, initial:null })}>Escrever avaliaÃ§Ã£o</button></aside></div></>}
  {page==='Rankings'&&<><PageTitle eyebrow="QUEM FAZ BONITO NA CIDADE" title="Rankings da comunidade" desc="Reconhecimento para quem entrega sabor e compartilha boas descobertas."/><div className="tabs"><button className="tab active">Lanchonetes</button><button className="tab" onClick={()=>toast('Ranking de consumidores: dados demonstrativos.')}>Consumidores</button></div><div className="ranking-list">{[...visiblePlaces].sort((a,b)=>b.rating-a.rating).map((p,i)=><div className="rank-row" onClick={()=>openPlace(p)}><div className="rank-number">{String(i+1).padStart(2,'0')}</div><img src={p.image}/><div className="rank-info"><b>{p.name}</b><small>{p.category} · {p.city}</small></div><div className="rank-score"><Star fill="currentColor"/><b>{p.rating.toFixed(1)}</b><small>{p.reviews} avaliações</small></div><ChevronRight/></div>)}</div><div className="note">As classificações são demonstrativas e usam dados fictícios. O ranking real deverá considerar volume e qualidade das avaliações.</div></>}
@@ -215,11 +236,40 @@ export default function App(){
  <EstablishmentForm open={!!establishmentForm} onClose={()=>setEstablishmentForm(false)} onCreated={()=>toast('Cadastro enviado para analise. Aguarde aprovacao do admin.')} />
  <ProductForm open={productForm.open} onClose={()=>setProductForm({ open:false, initial:null, establishmentId:null })} onSaved={()=>{ if(productForm.establishmentId) refreshProducts(productForm.establishmentId); toast('Produto salvo.'); }} initial={productForm.initial} establishmentId={productForm.establishmentId} />
  <ReviewForm open={reviewForm.open} onClose={()=>setReviewForm({ open:false, target:null, initial:null })} onSaved={()=>{ if(reviewForm.target) refreshReviews(reviewForm.target.id); toast('Avaliação salva.'); }} establishmentId={reviewForm.target ? reviewForm.target.id : null} initial={reviewForm.initial} />
+ <PostForm open={postForm} onClose={()=>setPostForm(false)} onCreated={()=>{ refreshFeed(); toast('Publicação criada.'); }} establishments={visiblePlaces} />
  </div>
 }
 function EyeIcon(p){return <BarChart3 {...p}/>}
 function PageTitle({eyebrow,title,desc}){return <div className="page-title"><div className="eyebrow">{eyebrow}</div><h1>{title}</h1><p>{desc}</p></div>}
 function PlaceCard({p,onClick}){return <article className="place-card" onClick={onClick}><div className="place-photo"><img src={p.image}/>{p.verified&&<span className="verified-badge"><ShieldCheck size={13}/> Verificado</span>}<button className="heart-btn" onClick={e=>{e.stopPropagation();}}> <Heart size={17}/></button></div><div className="place-body"><div className="place-meta">{p.category}<span>·</span>{p.distance}</div><h3>{p.name}</h3><p>{p.desc}</p><div className="place-footer"><div className="stars"><Star size={15} fill="currentColor"/><b>{p.rating}</b><small>({p.reviews})</small></div><span>{p.price}</span></div></div></article>}
+function PostCard({ post, isMine, onOpenPlace, onDelete }){
+  const prof = post.profiles || {};
+  const author = prof.full_name || prof.username || 'Usuário';
+  const handle = prof.username ? '@'+prof.username : '';
+  const initials = (author.split(/\s+/).filter(Boolean).map(s=>s[0]).join('').toUpperCase().slice(0,2)) || 'PA';
+  const place = post.establishments || null;
+  return <article className="feed-card">
+  <div className="feed-user"><div className="avatar">{initials}</div><div><b>{author} {handle && <small>· {handle}</small>}</b><small>{place ? place.name : 'Publicação da comunidade'} · {formatRelative(post.created_at)}</small></div>{isMine ? <button className="icon-btn" title="Excluir publicação" onClick={onDelete}><X size={16}/></button> : <MoreHorizontal/>}</div>
+  {place && <button className="feed-place" onClick={()=>onOpenPlace(place)}><MapPin size={13}/> {place.name} · {place.city}{place.state?', '+place.state:''}</button>}
+  <p>{post.body}</p>
+  {place && place.cover_url && <img className="feed-image" src={place.cover_url} alt=""/>}
+  </article>
+}
+function formatRelative(iso){
+  if(!iso) return 'agora';
+  const diff = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(diff/60000);
+  if(min < 1) return 'agora';
+  if(min < 60) return 'há '+min+' min';
+  const h = Math.floor(min/60);
+  if(h < 24) return 'há '+h+' h';
+  const d = Math.floor(h/24);
+  if(d === 1) return 'ontem';
+  if(d < 30) return 'há '+d+' dias';
+  const m = Math.floor(d/30);
+  if(m < 12) return 'há '+m+' meses';
+  return 'há '+Math.floor(m/12)+' anos';
+}
 function FeedCard({f,liked,onLike,onReview}){return <article className="feed-card"><div className="feed-user"><div className="avatar">{f.user.slice(1,3).toUpperCase()}</div><div><b>{f.user}</b><small>{f.place} · {f.time}</small></div><MoreHorizontal/></div><p>{f.text}</p><img className="feed-image" src={f.image}/><div className="feed-actions"><button onClick={onLike} className={liked?'liked':''}><Heart size={18} fill={liked?'currentColor':'none'}/> {f.likes+(liked?1:0)}</button><button onClick={onReview}><MessageCircle size={18}/> Comentar</button><button><Send size={17}/> Compartilhar</button></div><div className="feed-rating">{[1,2,3,4,5].map(i=><Star size={13} fill={i<=f.stars?'currentColor':'none'}/>)}</div></article>}
 function ReviewSample(){return <div className="review-sample"><div className="avatar">MA</div><div><b>@marina.avalia <span>· há 2 dias</span></b><div className="stars">{[1,2,3,4,5].map(i=><Star size={12} fill="currentColor"/>)}</div><p>Experiência excelente! Ingredientes frescos e atendimento atencioso.</p></div></div>}
 function ReviewComments({ review }) {
