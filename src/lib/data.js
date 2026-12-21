@@ -460,8 +460,8 @@ export async function searchProfiles(term = '') {
 
   const q = String(term || '').replace(/[,%()]/g, ' ').trim();
   let query = supabase
-    .from('profiles')
-    .select('id, full_name, username, avatar_url, role')
+    .from('profiles_public')
+    .select('id, full_name, username, avatar_url')
     .neq('id', meId)
     .order('full_name')
     .limit(12);
