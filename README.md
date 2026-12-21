@@ -39,8 +39,11 @@ nao e configurado, e passa a usar dados reais assim que voce preencher o
 ```
 PapAndando/
 ├── database/
-│   ├── schema.sql        # Estrutura PostgreSQL/Supabase
-│   └── seed.sql          # Dados de demonstracao
+│   ├── schema.sql                    # Estrutura PostgreSQL/Supabase
+│   ├── seed.sql                      # Dados de demonstracao
+│   ├── phase6_messages.sql           # Mensagens reais (RLS, RPCs, Realtime)
+│   ├── phase7_1_fix_create_establishment.sql  # Correcao cadastro via RPC
+│   └── phase7_1_moderation.sql       # Moderacao de estabelecimentos
 ├── public/
 │   ├── icon.svg
 │   └── manifest.json
@@ -53,7 +56,11 @@ PapAndando/
 │   ├── components/
 │   │   ├── AuthScreen.jsx
 │   │   ├── EstablishmentForm.jsx
-│   │   └── ProductForm.jsx
+│   │   ├── MessagesPage.jsx
+│   │   ├── ModerationQueue.jsx
+│   │   ├── PostForm.jsx
+│   │   ├── ProductForm.jsx
+│   │   └── ReviewForm.jsx
 │   └── lib/
 │       ├── supabase.js   # Cliente Supabase
 │       └── data.js       # Helpers de leitura/escrita
@@ -118,13 +125,46 @@ configurado.
   esta configurado ou o usuario ainda nao e dono de nenhum
   estabelecimento aprovado.
 
+### Fase 4 - Avaliacoes reais ✅
+- Acrescenta em `src/lib/data.js` os helpers `listReviewsByEstablishment()`,
+  `createReview()`, `updateReview()`, `deleteReview()`, `listCommentsByReview()`
+  e `createComment()`.
+- Cria `src/components/ReviewForm.jsx`: modal com 6 criterios, corpo opcional
+  e flag de anonimato.
+- `App.jsx` carrega avaliacoes reais na pagina Detalhes quando o
+  estabelecimento vem do banco.
+- Operacoes de create/update usam a RPC transacional `public.save_review()`
+  (rollback automatico se qualquer operacao falhar).
+
+### Fase 5 - Feed real ✅
+- Acrescenta em `src/lib/data.js` os helpers `listFeedPosts()`,
+  `listMyPosts()`, `createPost()` e `deletePost()`.
+- Cria `src/components/PostForm.jsx`: modal para criar publicacoes opcionalmente
+  vinculadas a um estabelecimento.
+- `App.jsx` carrega publicacoes reais no feed e permite criar/excluir.
+
+### Fase 6 - Mensagens reais ✅
+- Cria `src/components/MessagesPage.jsx`: chat 1:1 real com lista de conversas,
+  envio de mensagens, marcacao de leitura e tempo real (Realtime).
+- Acrescenta em `src/lib/data.js` os helpers `listMyConversations()`,
+  `listMessages()`, `sendMessage()`, `markConversationRead()`,
+  `searchProfiles()`, `startConversation()` e `subscribeToMessages()`.
+- Aplica `database/phase6_messages.sql` no banco (RLS, RPCs `create_conversation`
+  e `mark_conversation_read`, publicacao da tabela `messages` no Realtime).
+
+### Fase 7 - Moderacao de estabelecimentos ✅ (sub-fase 7.1)
+- Cria `src/components/ModerationQueue.jsx`: fila de moderacao para admins
+  aprovar/rejeitar/suspender estabelecimentos.
+- Acrescenta em `src/lib/data.js` os helpers `listModerationQueue()`,
+  `moderateEstablishment()` e `moderationErrorMessage()`.
+- Aplica `database/phase7_1_fix_create_establishment.sql` (correcao cadastro
+  via RPC) e `database/phase7_1_moderation.sql` (RPCs de moderacao + auditoria)
+  no banco.
+
 ## Proximas fases (planejamento)
 
-- **Fase 4 - Avaliacoes reais:** insert em `reviews` + `review_criteria`;
-  bloqueio de duplicatas via UNIQUE; calculo de media.
-- **Fase 5 - Feed real:** insert em `posts`, curtidas persistentes.
-- **Fase 6 - Mensagens:** Supabase Realtime para conversas e mensagens.
-- **Fase 7 - Administracao:** painel real de moderacao e auditoria.
+- **Fase 7.2 - Denuncias:** modulo de denuncia de conteudo.
+- **Fase 7.3 - Gestao de usuarios:** painel de listagem e promocao de papeis.
 - **Fase 8 - Notificacoes:** eventos reais por usuario.
 - **Fase 9 - Storage:** upload de imagens (logo, capa de estabelecimento,
   fotos de produto e de publicacao).
@@ -140,6 +180,10 @@ configurado.
   por um administrador depois da aprovacao; o frontend ainda nao cria
   essa ligacao automaticamente.
 - A chave `service_role` NUNCA deve aparecer no frontend ou no GitHub.
+- As fases 6 (mensagens) e 7.1 (moderacao) exigem execucao de SQL no
+  SQL Editor do Supabase (arquivos `database/phase6_messages.sql`,
+  `database/phase7_1_fix_create_establishment.sql` e
+  `database/phase7_1_moderation.sql`) antes de funcionar o modo real.
 
 ## Build / Netlify
 
