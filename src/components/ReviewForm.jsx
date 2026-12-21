@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { X, CheckCircle2, AlertCircle, Star } from 'lucide-react';
-import { createReview, updateReview } from '../lib/data.js';
+import { saveReview } from '../lib/data.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 
 export const CRITERIA = [
@@ -69,9 +69,7 @@ export default function ReviewForm({ open, onClose, onSaved, establishmentId, in
       anonymous: form.anonymous,
       criteria,
     };
-    const result = initial && initial.id
-      ? await updateReview(initial.id, payload)
-      : await createReview({ ...payload, establishmentId });
+    const result = await saveReview({ ...payload, establishmentId });
     setSubmitting(false);
     if (result.error) {
       setMessage({

@@ -22,6 +22,8 @@ export async function listApprovedEstablishments() {
 }
 
 // Cria um estabelecimento em situacao 'pending'.
+// Usa a RPC create_establishment: o banco grava created_by = auth.uid(),
+// forca status='pending' e cria o vinculo de dono na mesma transacao.
 export async function createEstablishment(payload) {
   if (!isSupabaseConfigured || !supabase) {
     return { data: null, error: new Error('Supabase nao configurado.') };
@@ -29,22 +31,23 @@ export async function createEstablishment(payload) {
   if (!payload || !payload.name || !payload.city || !payload.state) {
     return { data: null, error: new Error('Nome, cidade e UF sao obrigatorios.') };
   }
-  const { data, error } = await supabase
-    .from('establishments')
-    .insert({
-      name: payload.name.trim(),
-      legal_name: (payload.legal_name || '').trim() || null,
-      cnpj: (payload.cnpj || '').trim() || null,
-      description: (payload.description || '').trim() || null,
-      phone: (payload.phone || '').trim() || null,
-      address: (payload.address || '').trim() || null,
-      city: payload.city.trim(),
-      state: payload.state.trim().toUpperCase().slice(0, 2),
-      category: payload.category,
-    })
-    .select()
-    .single();
-  return { data, error };
+  if (!payload.category) {
+    return { data: null, error: new Error('Categoria e obrigatoria.') };
+  }
+  const { data, error } = await supabase.rpc('create_establishment', {
+    p_name: payload.name.trim(),
+    p_category: payload.category,
+    p_city: payload.city.trim(),
+    p_state: payload.state.trim().toUpperCase().slice(0, 2),
+    p_description: (payload.description || '').trim() || null,
+    p_phone: (payload.phone || '').trim() || null,
+    p_address: (payload.address || '').trim() || null,
+    p_cnpj: (payload.cnpj || '').trim() || null,
+  });
+  if (error) {
+    return { data: null, error };
+  }
+  return { data: data ? { id: data } : null, error: null };
 }
 
 // =====================================================================
@@ -153,19 +156,33 @@ export async function deleteProduct(id) {
   return { data, error };
 }
 
+// Lista os estabelecimentos em que o usuario logado e dono.
+// Filtra explicitamente por owner_id: o Supabase/RLS ja restringe, mas o filtro
+// deixa a intencao clara e evita depender apenas da policy.
 export async function listMyOwnedEstablishments() {
   if (!isSupabaseConfigured || !supabase) {
     return { data: [], error: null };
   }
+  const meId = await currentUserId();
+  if (!meId) return { data: [], error: null };
   const { data, error } = await supabase
     .from('establishment_owners')
     .select(
       'establishment_id, establishments(id, name, legal_name, description,' +
         ' cover_url, logo_url, phone, address, city, state, category,' +
         ' status, opening_hours, created_at)'
-    );
+    )
+    .eq('owner_id', meId);
   if (error) return { data: [], error };
-  return { data: (data || []).map((row) => row.establishments).filter(Boolean), error: null };
+  const seen = new Set();
+  const list = [];
+  (data || []).forEach((row) => {
+    const est = row.establishments;
+    if (!est || seen.has(est.id)) return;
+    seen.add(est.id);
+    list.push(est);
+  });
+  return { data: list, error: null };
 }
 
 // =====================================================================
@@ -188,7 +205,7 @@ export async function listReviewsByEstablishment(establishmentId) {
   return { source: 'supabase', data: data || [], error: error || null };
 }
 
-export async function createReview(payload) {
+export async function saveReview(payload) {
   if (!isSupabaseConfigured || !supabase) {
     return { data: null, error: new Error('Supabase nao configurado.') };
   }
@@ -198,52 +215,14 @@ export async function createReview(payload) {
   if (!payload.criteria || typeof payload.criteria !== 'object') {
     return { data: null, error: new Error('Criterios ausentes.') };
   }
-  const { data: review, error: reviewErr } = await supabase
-    .from('reviews')
-    .insert({
-      establishment_id: payload.establishmentId,
-      anonymous: !!payload.anonymous,
-      body: (payload.body || '').trim() || null,
-    })
-    .select()
-    .single();
-  if (reviewErr) return { data: null, error: reviewErr };
-
-  const rows = Object.entries(payload.criteria)
-    .filter(([, v]) => v !== undefined && v !== null && v !== '')
-    .map(([criterion, score]) => ({ review_id: review.id, criterion, score: Number(score) }));
-  if (rows.length) {
-    const { error: cErr } = await supabase.from('review_criteria').insert(rows);
-    if (cErr) return { data: review, error: cErr };
-  }
-  return { data: review, error: null };
-}
-
-export async function updateReview(id, payload) {
-  if (!isSupabaseConfigured || !supabase) {
-    return { data: null, error: new Error('Supabase nao configurado.') };
-  }
-  const update = {};
-  if (payload.body !== undefined) update.body = (payload.body || '').trim() || null;
-  if (payload.anonymous !== undefined) update.anonymous = !!payload.anonymous;
-  const { data, error } = await supabase
-    .from('reviews')
-    .update(update)
-    .eq('id', id)
-    .select()
-    .single();
-  if (error) return { data: null, error };
-  if (payload.criteria && typeof payload.criteria === 'object') {
-    const { error: delErr } = await supabase.from('review_criteria').delete().eq('review_id', id);
-    if (delErr) return { data, error: delErr };
-    const rows = Object.entries(payload.criteria)
-      .filter(([, v]) => v !== undefined && v !== null && v !== '')
-      .map(([criterion, score]) => ({ review_id: id, criterion, score: Number(score) }));
-    if (rows.length) {
-      const { error: insErr } = await supabase.from('review_criteria').insert(rows);
-      if (insErr) return { data, error: insErr };
-    }
-  }
+  // Chamada unica à RPC transacional do PostgreSQL: insert/update da review
+  // e upsert dos criterios ocorrem em uma unica transacao com rollback automatico.
+  const { data, error } = await supabase.rpc('save_review', {
+    p_establishment_id: payload.establishmentId,
+    p_anonymous: !!payload.anonymous,
+    p_body: (payload.body || '').trim() || null,
+    p_criteria: payload.criteria,
+  });
   return { data, error };
 }
 
@@ -574,4 +553,52 @@ export function subscribeToMessages(onInsert) {
     }
   };
 }
+
+// =====================================================================
+// ADMINISTRACAO (Fase 7.1 - moderacao de estabelecimentos)
+// =====================================================================
+
+// Fila de moderacao: pending, under_review, rejected e suspended.
+// A RPC list_moderation_queue() recusa quem nao for admin (erro 'not authorized').
+export async function listModerationQueue() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { source: 'demo', data: [], error: null };
+  }
+  const { data, error } = await supabase.rpc('list_moderation_queue');
+  return { source: 'supabase', data: data || [], error: error || null };
+}
+
+// Aprova, rejeita, suspende ou devolve para analise.
+// A RPC admin_moderate_establishment() valida is_admin() e grava audit_logs.
+export async function moderateEstablishment(establishmentId, newStatus) {
+  if (!isSupabaseConfigured || !supabase) {
+    return { error: new Error('Supabase nao configurado.') };
+  }
+  if (!establishmentId) {
+    return { error: new Error('Estabelecimento obrigatorio.') };
+  }
+  const allowed = ['approved', 'rejected', 'suspended', 'under_review'];
+  if (!allowed.includes(newStatus)) {
+    return { error: new Error('Status invalido.') };
+  }
+  const { error } = await supabase.rpc('admin_moderate_establishment', {
+    p_establishment_id: establishmentId,
+    p_new_status: newStatus,
+  });
+  return { error: error || null };
+}
+
+// Traduz os erros da RPC para uma mensagem amigavel em portugues.
+export function moderationErrorMessage(error) {
+  const raw = (error && (error.message || error.details || '')) || '';
+  if (/not authorized/i.test(raw)) return 'Apenas administradores podem fazer isso.';
+  if (/not found/i.test(raw)) return 'Estabelecimento nao encontrado.';
+  if (/already has status/i.test(raw)) return 'Esse estabelecimento ja esta com esse status.';
+  if (/invalid status/i.test(raw)) return 'Status invalido.';
+  if (/function .* does not exist/i.test(raw)) {
+    return 'A moderacao ainda nao foi ativada no banco. Rode database/phase7_1_moderation.sql.';
+  }
+  return raw || 'Nao foi possivel concluir a acao.';
+}
+
 
