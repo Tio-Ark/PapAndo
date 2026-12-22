@@ -57,10 +57,16 @@ export default function EstablishmentForm({ open, onClose, onCreated }) {
       return;
     }
     setSubmitting(true);
-    const { error } = await createEstablishment(form);
+    const { data, error } = await createEstablishment(form);
     setSubmitting(false);
     if (error) {
-      setMessage({ kind: 'error', text: error.message || 'Erro ao cadastrar.' });
+      const raw = error.message || '';
+      let text = raw || 'Erro ao cadastrar.';
+      if (/not authenticated/i.test(raw)) text = 'Sua sessão expirou. Entre novamente e tente de novo.';
+      else if (/does not exist/i.test(raw)) text = 'O cadastro ainda não foi ativado no banco. Rode database/phase7_1_fix_create_establishment.sql no SQL Editor.';
+      else if (/is required/i.test(raw)) text = 'Preencha nome, categoria, cidade e UF.';
+      else if (/row-level security/i.test(raw)) text = 'Sem permissão para cadastrar. Verifique se você está logado.';
+      setMessage({ kind: 'error', text });
       return;
     }
     setMessage({
@@ -69,7 +75,7 @@ export default function EstablishmentForm({ open, onClose, onCreated }) {
     });
     setTimeout(() => {
       setForm(EMPTY);
-      onCreated?.();
+      onCreated?.({ ...form, id: data ? data.id : null });
       onClose?.();
     }, 1400);
   }
