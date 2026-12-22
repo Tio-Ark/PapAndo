@@ -165,24 +165,28 @@ export async function listMyOwnedEstablishments() {
   }
   const meId = await currentUserId();
   if (!meId) return { data: [], error: null };
-  const { data, error } = await supabase
+
+  // 1. Obtém os IDs dos estabelecimentos onde o usuário é dono
+  const { data: owners, error: ownersError } = await supabase
     .from('establishment_owners')
-    .select(
-      'establishment_id, establishments(id, name, legal_name, description,' +
-        ' cover_url, logo_url, phone, address, city, state, category,' +
-        ' status, opening_hours, created_at)'
-    )
+    .select('establishment_id')
     .eq('owner_id', meId);
-  if (error) return { data: [], error };
-  const seen = new Set();
-  const list = [];
-  (data || []).forEach((row) => {
-    const est = row.establishments;
-    if (!est || seen.has(est.id)) return;
-    seen.add(est.id);
-    list.push(est);
-  });
-  return { data: list, error: null };
+  if (ownersError) return { data: [], error: ownersError };
+  if (!owners || owners.length === 0) return { data: [], error: null };
+
+  const establishmentIds = owners.map((o) => o.establishment_id);
+
+  // 2. Busca os dados dos estabelecimentos diretamente
+  const { data, error } = await supabase
+    .from('establishments')
+    .select(
+      'id, name, legal_name, description, logo_url, cover_url,' +
+        ' phone, address, city, state, category, status,' +
+        ' opening_hours, created_at'
+    )
+    .in('id', establishmentIds)
+    .order('created_at', { ascending: false });
+  return { data, error };
 }
 
 // =====================================================================
