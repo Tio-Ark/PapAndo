@@ -56,7 +56,6 @@ export default function App(){
   const { user, profile, signOut, isSupabaseConfigured } = useAuth();
   const { realPlaces, placesError, setRealPlaces } = useEstablishments(isSupabaseConfigured);
   const { myEstablishments, myEstLoaded, refreshMyEstablishments } = useMyEstablishments(isSupabaseConfigured, user);
-  const { productsByEstablishment, refreshProducts } = useProducts({ selected, isSupabaseConfigured, myEstablishments: allMyEstablishments });
   const { reviewsByEstablishment, refreshReviews } = useReviews({ selected, isSupabaseConfigured });
   const { feedPosts, refreshFeed } = useFeed(isSupabaseConfigured);
 
@@ -69,6 +68,8 @@ export default function App(){
     });
     return [...byId.values()];
   }, [myEstablishments, pendingEstablishments]);
+
+  const { productsByEstablishment, refreshProducts } = useProducts({ selected, isSupabaseConfigured, myEstablishments: allMyEstablishments });
 
   // Recarrega os estabelecimentos do proprietario sempre que entra na pagina do painel
   useEffect(() => {
