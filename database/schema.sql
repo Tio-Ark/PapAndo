@@ -80,7 +80,8 @@ create table public.establishments (
   category text not null,
   status public.establishment_status not null default 'pending',
   opening_hours jsonb not null default '{}',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  created_by uuid references public.profiles(id)
 );
 
 create table public.establishment_owners (
