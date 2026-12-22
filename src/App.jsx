@@ -59,14 +59,6 @@ export default function App(){
   const { productsByEstablishment, refreshProducts } = useProducts({ selected, isSupabaseConfigured, myEstablishments });
   const { reviewsByEstablishment, refreshReviews } = useReviews({ selected, isSupabaseConfigured });
   const { feedPosts, refreshFeed } = useFeed(isSupabaseConfigured);
-  const { myEstablishments, myEstLoaded, refreshMyEstablishments } = useMyEstablishments(isSupabaseConfigured, user);
-
-  // Recarrega os estabelecimentos do proprietario sempre que entra na pagina do painel
-  useEffect(() => {
-    if (page === 'Painel do proprietário' && isSupabaseConfigured && user) {
-      refreshMyEstablishments();
-    }
-  }, [page, isSupabaseConfigured, user, refreshMyEstablishments]);
   const currentRole = displayRole(profile, role);
   const currentName = displayName(profile);
   const currentHandle = displayHandle(profile);
