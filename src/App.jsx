@@ -55,7 +55,7 @@ export default function App(){
   const [page,setPage]=useState('Início'),[dark,setDark]=useState(false),[query,setQuery]=useState(''),[category,setCategory]=useState('Todas'),[liked,setLiked]=useState([]),[places,setPlaces]=useState(initialPlaces),[items,setItems]=useState(products),[reviews,setReviews]=useState(10),[notice,setNotice]=useState(''),[mobile,setMobile]=useState(false),[modal,setModal]=useState(null),[selected,setSelected]=useState(null),[role,setRole]=useState('Cliente'),[rating,setRating]=useState([5,5,5,5,5,5]),[reviewText,setReviewText]=useState(''),[newProduct,setNewProduct]=useState({name:'',price:'',place:'1',desc:''}),[authModal,setAuthModal]=useState(false),[establishmentForm,setEstablishmentForm]=useState(false),[productForm,setProductForm]=useState({ open:false, initial:null, establishmentId:null }),[commentsByReview,setCommentsByReview]=useState({}),[reviewForm,setReviewForm]=useState({ open:false, target:null, initial:null }),[commentDrafts,setCommentDrafts]=useState({}),[postForm,setPostForm]=useState(false),[unreadMsgs,setUnreadMsgs]=useState(0);
   const { user, profile, signOut, isSupabaseConfigured } = useAuth();
   const { realPlaces, placesError, setRealPlaces } = useEstablishments(isSupabaseConfigured);
-  const { myEstablishments, myEstLoaded } = useMyEstablishments(isSupabaseConfigured, user);
+  const { myEstablishments, myEstLoaded, refreshMyEstablishments } = useMyEstablishments(isSupabaseConfigured, user);
   const { productsByEstablishment, refreshProducts } = useProducts({ selected, isSupabaseConfigured, myEstablishments });
   const { reviewsByEstablishment, refreshReviews } = useReviews({ selected, isSupabaseConfigured });
   const { feedPosts, refreshFeed } = useFeed(isSupabaseConfigured);
@@ -137,7 +137,7 @@ export default function App(){
   :<><div className="eyebrow">COMUNIDADE</div><h2>Nova publicação</h2><textarea placeholder="O que você experimentou hoje?"/><button className="outline full" onClick={()=>toast('Upload de fotos requer Storage configurado.')}><Camera/> Adicionar fotografia</button><button className="primary full" onClick={()=>{setModal(null);toast('Publicação de demonstração criada.')}}>Publicar</button></>}
   </div></div>}
   <AuthScreen open={!!authModal} onClose={()=>setAuthModal(false)} />
-  <EstablishmentForm open={!!establishmentForm} onClose={()=>setEstablishmentForm(false)} onCreated={()=>toast('Cadastro enviado para analise. Aguarde aprovacao do admin.')} />
+  <EstablishmentForm open={!!establishmentForm} onClose={()=>setEstablishmentForm(false)} onCreated={()=>{refreshMyEstablishments();toast('Cadastro enviado para analise. Aguarde aprovacao do admin.');}} />
   <ProductForm open={productForm.open} onClose={()=>setProductForm({ open:false, initial:null, establishmentId:null })} onSaved={()=>{ if(productForm.establishmentId) refreshProducts(productForm.establishmentId); toast('Produto salvo.'); }} initial={productForm.initial} establishmentId={productForm.establishmentId} />
   <ReviewForm open={reviewForm.open} onClose={()=>setReviewForm({ open:false, target:null, initial:null })} onSaved={()=>{ if(reviewForm.target) refreshReviews(reviewForm.target.id); toast('Avaliação salva.'); }} establishmentId={reviewForm.target ? reviewForm.target.id : null} initial={reviewForm.initial} />
   <PostForm open={postForm} onClose={()=>setPostForm(false)} onCreated={()=>{ refreshFeed(); toast('Publicação criada.'); }} establishments={visiblePlaces} />
